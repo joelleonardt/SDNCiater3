@@ -142,11 +142,13 @@ export default function Sidebar() {
               onClick={() => navigate('/dashboard')}
               aria-label="Ke Dashboard"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <GraduationCap className="h-4 w-4" aria-hidden="true" />
-              </div>
+              <img
+                src="/logo.png"
+                alt="Logo diCatat"
+                className="h-8 w-8 shrink-0 object-contain"
+              />
               <span className="text-base font-bold tracking-tight text-primary">
-                Sekolah Admin
+                diCatat
               </span>
             </button>
           )}

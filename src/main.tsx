@@ -25,9 +25,13 @@ function SetupScreen() {
         boxShadow: '0 25px 50px -12px rgba(0,0,0,0.4)',
         textAlign: 'center',
       }}>
-        <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🏫</div>
+        <img
+          src="/logo.png"
+          alt="Logo diCatat"
+          style={{ width: '64px', height: '64px', objectFit: 'contain', margin: '0 auto 1rem', display: 'block' }}
+        />
         <h1 style={{ color: '#065f46', fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.5rem' }}>
-          Sekolah Admin
+          diCatat
         </h1>
         <p style={{ color: '#6b7280', marginBottom: '1.5rem', fontSize: '0.95rem' }}>
           Aplikasi belum terhubung ke database.

@@ -181,9 +181,16 @@ export default function Topbar({ onMobileMenuToggle, className }: TopbarProps) {
       </Button>
 
       {/* Logo / app name — shown on mobile when sidebar is hidden */}
-      <span className="text-base font-bold text-primary lg:hidden">
-        Sekolah Admin
-      </span>
+      <div className="flex items-center gap-2 lg:hidden">
+        <img
+          src="/logo.png"
+          alt="Logo diCatat"
+          className="h-7 w-7 shrink-0 object-contain"
+        />
+        <span className="text-base font-bold text-primary">
+          diCatat
+        </span>
+      </div>
 
       {/* Global search */}
       <div className="relative ml-auto flex-1 lg:ml-0 lg:max-w-sm">

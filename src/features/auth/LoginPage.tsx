@@ -3,7 +3,6 @@ import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
-  GraduationCap,
   Eye,
   EyeOff,
   Loader2,
@@ -121,14 +120,16 @@ export default function LoginPage() {
 
       {/* Centered institutional header */}
       <header className="relative z-10 mx-auto flex w-full max-w-md flex-col items-center text-center pt-2">
-        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card text-primary shadow-sm">
-          <GraduationCap className="h-5 w-5" aria-hidden="true" />
-        </div>
+        <img
+          src="/logo.png"
+          alt="Logo UPTD SDN Ciater 03"
+          className="mb-3 h-16 w-16 object-contain drop-shadow-sm"
+        />
         <span className="block text-base font-semibold tracking-tight text-foreground">
           SDN Ciater 03
         </span>
         <span className="mt-0.5 block text-xs text-muted-foreground">
-          Sistem Administrasi Sekolah
+          diCatat — Sistem Administrasi Sekolah
         </span>
         <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-sm">
           <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
@@ -443,7 +444,7 @@ export default function LoginPage() {
 
       {/* Bottom footer */}
       <footer className="relative z-10 mx-auto w-full max-w-5xl text-center text-xs text-muted-foreground">
-        &copy; {new Date().getFullYear()} SDN Ciater 03 — Sistem Administrasi Sekolah
+        &copy; {new Date().getFullYear()} diCatat — SDN Ciater 03
       </footer>
     </div>
   )
