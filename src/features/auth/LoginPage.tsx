@@ -111,34 +111,30 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between bg-background px-4 py-6 sm:px-6 sm:py-8">
+    <div className="relative flex min-h-screen flex-col bg-background px-4 py-6 sm:px-6 sm:py-8">
       {/* Subtle architectural grid background */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,hsl(var(--border)/0.45)_1px,transparent_1px),linear-gradient(to_bottom,hsl(var(--border)/0.45)_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_60%_55%_at_50%_45%,#000_70%,transparent_100%)]"
       />
 
-      {/* Centered institutional header */}
-      <header className="relative z-10 mx-auto flex w-full max-w-md flex-col items-center text-center pt-2">
-        <img
-          src="/logo.png"
-          alt="Logo UPTD SDN Ciater 03"
-          className="mb-3 h-16 w-16 object-contain drop-shadow-sm"
-        />
-        <span className="block text-base font-semibold tracking-tight text-foreground">
-          SDN Ciater 03
-        </span>
-        <span className="mt-0.5 block text-xs text-muted-foreground">
-          diCatat — Sistem Administrasi Sekolah
-        </span>
-        <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-sm">
-          <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-          Portal Internal Guru &amp; Staf
-        </div>
-      </header>
+      {/* Centered header + portal container */}
+      <div className="relative z-10 my-auto flex w-full flex-col items-center">
+        <header className="mb-4 flex w-full max-w-md flex-col items-center text-center">
+          <img
+            src="/logo.png"
+            alt="Logo UPTD SDN Ciater 03"
+            className="mb-3 h-24 w-24 object-contain drop-shadow-sm"
+          />
+          <span className="block text-base font-semibold tracking-tight text-foreground">
+            SDN Ciater 03
+          </span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            Sistem Administrasi Sekolah
+          </span>
+        </header>
 
-      {/* Center portal container */}
-      <main className="relative z-10 mx-auto my-6 w-full max-w-[420px]">
+        <main className="w-full max-w-[420px]">
         <div className="rounded-xl border border-border bg-card text-card-foreground shadow-sm">
           {/* Card header */}
           <div className="border-b border-border/70 px-6 pt-6 pb-5 text-center">
@@ -440,10 +436,11 @@ export default function LoginPage() {
             )}
           </div>
         </div>
-      </main>
+        </main>
+      </div>
 
       {/* Bottom footer */}
-      <footer className="relative z-10 mx-auto w-full max-w-5xl text-center text-xs text-muted-foreground">
+      <footer className="relative z-10 mx-auto mt-6 w-full max-w-5xl text-center text-xs text-muted-foreground">
         &copy; {new Date().getFullYear()} diCatat — SDN Ciater 03
       </footer>
     </div>
