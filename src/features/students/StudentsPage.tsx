@@ -1,16 +1,34 @@
 import * as React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Eye, Pencil, Trash2, Search, FileSpreadsheet } from 'lucide-react'
+import {
+  Plus,
+  Eye,
+  Pencil,
+  Trash2,
+  Search,
+  FileSpreadsheet,
+  ChevronDown,
+  Check,
+} from 'lucide-react'
 
 import PageHeader from '@/components/ui/PageHeader'
 import DataTable, { type ColumnDef } from '@/components/ui/DataTable'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { cn, formatDate } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast/useToast'
 import { useAuthStore } from '@/stores/authStore'
 import { useAppStore } from '@/stores/appStore'
-import { formatDate } from '@/lib/utils'
-import { createStudent, type StudentWithClass } from '@/services/studentService'
+import {
+  createStudent,
+  type StudentWithClass,
+} from '@/services/studentService'
 import { getClasses } from '@/services/classService'
 import type { Class } from '@/types/database.types'
 
@@ -25,6 +43,107 @@ const GENDER_OPTIONS = [
   { value: 'Laki-laki', label: 'Laki-laki' },
   { value: 'Perempuan', label: 'Perempuan' },
 ]
+
+// ─── Header kolom dengan dropdown filter ──────────────────────────────────────
+
+interface GenderColumnHeaderProps {
+  gender: string
+  onSelectGender: (gender: string) => void
+}
+
+function GenderColumnHeader({
+  gender,
+  onSelectGender,
+}: GenderColumnHeaderProps) {
+  const isFiltered = Boolean(gender)
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Filter berdasarkan Jenis Kelamin"
+          className={cn(
+            'inline-flex items-center gap-1 rounded px-1 py-0.5 -ml-1 text-xs font-semibold uppercase tracking-wide transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            isFiltered ? 'text-primary' : 'text-muted-foreground',
+          )}
+        >
+          <span>{isFiltered ? gender : 'Jenis Kelamin'}</span>
+          <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-44 normal-case font-normal">
+        {GENDER_OPTIONS.map((opt) => (
+          <DropdownMenuItem
+            key={opt.value || 'all'}
+            onClick={() => onSelectGender(opt.value)}
+            className="cursor-pointer gap-2 text-xs"
+          >
+            <span>{opt.label}</span>
+            {gender === opt.value && (
+              <Check className="ml-auto h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            )}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const GRADE_LEVELS = [1, 2, 3, 4, 5, 6] as const
+
+interface ClassGradeColumnHeaderProps {
+  gradeLevel: number | null
+  onSelectGrade: (grade: number | null) => void
+}
+
+function ClassGradeColumnHeader({
+  gradeLevel,
+  onSelectGrade,
+}: ClassGradeColumnHeaderProps) {
+  const isFiltered = gradeLevel !== null
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Filter berdasarkan Kelas"
+          className={cn(
+            'inline-flex items-center gap-1 rounded px-1 py-0.5 -ml-1 text-xs font-semibold uppercase tracking-wide transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            isFiltered ? 'text-primary' : 'text-muted-foreground',
+          )}
+        >
+          <span>{isFiltered ? `Kelas ${gradeLevel}` : 'Kelas'}</span>
+          <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-44 normal-case font-normal">
+        <DropdownMenuItem
+          onClick={() => onSelectGrade(null)}
+          className="cursor-pointer gap-2 text-xs"
+        >
+          <span>Semua Kelas</span>
+          {gradeLevel === null && (
+            <Check className="ml-auto h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          )}
+        </DropdownMenuItem>
+        {GRADE_LEVELS.map((grade) => (
+          <DropdownMenuItem
+            key={grade}
+            onClick={() => onSelectGrade(grade)}
+            className="cursor-pointer gap-2 text-xs"
+          >
+            <span>Kelas {grade}</span>
+            {gradeLevel === grade && (
+              <Check className="ml-auto h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            )}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 // ─── StudentsPage ─────────────────────────────────────────────────────────────
 
@@ -43,10 +162,13 @@ export default function StudentsPage() {
     totalCount,
     isLoading,
     error,
+    filters,
+    gradeLevel,
     pageIndex,
     pageSize,
     setSearch,
     setGender,
+    setGradeLevel,
     setPageIndex,
     setPageSize,
     deleteStudent,
@@ -100,12 +222,22 @@ export default function StudentsPage() {
       },
       {
         key: 'gender',
-        header: 'Jenis Kelamin',
-        className: 'w-36',
+        header: (
+          <GenderColumnHeader
+            gender={filters.gender ?? ''}
+            onSelectGender={setGender}
+          />
+        ),
+        className: 'w-40',
       },
       {
         key: 'class_name',
-        header: 'Kelas',
+        header: (
+          <ClassGradeColumnHeader
+            gradeLevel={gradeLevel}
+            onSelectGrade={setGradeLevel}
+          />
+        ),
         className: 'w-32',
         cell: (row) => row.class_name ?? '—',
       },
@@ -159,7 +291,7 @@ export default function StudentsPage() {
         ),
       },
     ],
-    [navigate, canModify],
+    [navigate, canModify, filters.gender, setGender, gradeLevel, setGradeLevel],
   )
 
   // ── tambah siswa baru ─────────────────────────────────────────────────────
@@ -251,49 +383,23 @@ export default function StudentsPage() {
         </div>
       )}
 
-      {/* ── Baris filter & search ── */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        {/* Search */}
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchInput}
-            onChange={(e) => {
-              setSearchInput(e.target.value)
-              setSearch(e.target.value)
-            }}
-            placeholder="Cari nama atau NIS…"
-            aria-label="Cari siswa berdasarkan nama atau NIS"
-            className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-4 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-        </div>
-
-        {/* Filter gender */}
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor="gender-filter"
-            className="shrink-0 text-sm text-muted-foreground"
-          >
-            Jenis Kelamin:
-          </label>
-          <select
-            id="gender-filter"
-            defaultValue=""
-            onChange={(e) => setGender(e.target.value)}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            aria-label="Filter berdasarkan jenis kelamin"
-          >
-            {GENDER_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
+      {/* ── Baris search ── */}
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={searchInput}
+          onChange={(e) => {
+            setSearchInput(e.target.value)
+            setSearch(e.target.value)
+          }}
+          placeholder="Cari nama atau NIS…"
+          aria-label="Cari siswa berdasarkan nama atau NIS"
+          className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-4 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        />
       </div>
 
       {/* ── Tabel siswa ── */}

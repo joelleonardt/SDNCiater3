@@ -9,8 +9,8 @@ import { Button } from '@/components/ui/button'
 export interface ColumnDef<T> {
   /** Unique key identifying this column */
   key: string
-  /** Column header label */
-  header: string
+  /** Column header label or custom header element */
+  header: React.ReactNode
   /** Render the cell for a given row. Defaults to `row[key]` if omitted. */
   cell?: (row: T) => React.ReactNode
   /** Optional className for the <th> / <td> */

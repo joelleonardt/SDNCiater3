@@ -4,6 +4,8 @@ import {
   softDeleteStudent,
   type StudentFilters,
   type StudentWithClass,
+  type StudentSortField,
+  type SortDirection,
 } from '@/services/studentService'
 
 interface UseStudentsState {
@@ -15,10 +17,15 @@ interface UseStudentsState {
 
 interface UseStudentsReturn extends UseStudentsState {
   filters: StudentFilters
+  gradeLevel: number | null
+  sortBy: StudentSortField
+  sortDir: SortDirection
   pageIndex: number
   pageSize: number
   setSearch: (search: string) => void
   setGender: (gender: string) => void
+  setGradeLevel: (grade: number | null) => void
+  setSort: (field: StudentSortField, dir: SortDirection) => void
   setPageIndex: (page: number) => void
   setPageSize: (size: number) => void
   deleteStudent: (id: string) => Promise<void>
@@ -37,6 +44,9 @@ export function useStudents(): UseStudentsReturn {
 
   const [search, setSearchRaw] = useState('')
   const [gender, setGenderRaw] = useState('')
+  const [gradeLevel, setGradeLevelRaw] = useState<number | null>(null)
+  const [sortBy, setSortBy] = useState<StudentSortField>('full_name')
+  const [sortDir, setSortDir] = useState<SortDirection>('asc')
   const [pageIndex, setPageIndex] = useState(0)
   const [pageSize, setPageSizeRaw] = useState(10)
 
@@ -58,6 +68,17 @@ export function useStudents(): UseStudentsReturn {
     setPageIndex(0)
   }, [])
 
+  const setGradeLevel = useCallback((grade: number | null) => {
+    setGradeLevelRaw(grade)
+    setPageIndex(0)
+  }, [])
+
+  const setSort = useCallback((field: StudentSortField, dir: SortDirection) => {
+    setSortBy(field)
+    setSortDir(dir)
+    setPageIndex(0)
+  }, [])
+
   const setPageSize = useCallback((size: number) => {
     setPageSizeRaw(size)
     setPageIndex(0)
@@ -72,9 +93,13 @@ export function useStudents(): UseStudentsReturn {
     setIsLoading(true)
     setError(null)
 
-    const filters: StudentFilters = {}
+    const filters: StudentFilters = {
+      sortBy,
+      sortDir,
+    }
     if (debouncedSearch) filters.search = debouncedSearch
     if (gender) filters.gender = gender
+    if (gradeLevel !== null) filters.gradeLevel = gradeLevel
 
     getStudents(filters, pageIndex, pageSize)
       .then(({ data: rows, totalCount: total }) => {
@@ -93,7 +118,7 @@ export function useStudents(): UseStudentsReturn {
     return () => {
       cancelled = true
     }
-  }, [debouncedSearch, gender, pageIndex, pageSize, refreshKey])
+  }, [debouncedSearch, gender, gradeLevel, sortBy, sortDir, pageIndex, pageSize, refreshKey])
 
   const deleteStudent = useCallback(
     async (id: string) => {
@@ -103,9 +128,10 @@ export function useStudents(): UseStudentsReturn {
     [refresh],
   )
 
-  const filters: StudentFilters = {}
+  const filters: StudentFilters = { sortBy, sortDir }
   if (search) filters.search = search
   if (gender) filters.gender = gender
+  if (gradeLevel !== null) filters.gradeLevel = gradeLevel
 
   return {
     data,
@@ -113,10 +139,15 @@ export function useStudents(): UseStudentsReturn {
     isLoading,
     error,
     filters,
+    gradeLevel,
+    sortBy,
+    sortDir,
     pageIndex,
     pageSize,
     setSearch,
     setGender,
+    setGradeLevel,
+    setSort,
     setPageIndex,
     setPageSize,
     deleteStudent,

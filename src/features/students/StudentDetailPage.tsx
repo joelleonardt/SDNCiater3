@@ -15,7 +15,7 @@ import {
 } from '@/services/studentService'
 import { getClasses } from '@/services/classService'
 import type { Student, Class } from '@/types/database.types'
-import StudentFormModal, { type StudentFormValues } from './StudentFormModal'
+import { StudentForm, type StudentFormValues } from './StudentFormModal'
 import NoteList from '@/features/notes/NoteList'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -43,7 +43,7 @@ function DetailRow({ label, value }: { label: string; value?: string | null }) {
  * Halaman detail siswa.
  * Menampilkan data lengkap siswa, kelas yang diikuti, ringkasan kehadiran,
  * dan daftar catatan perilaku/prestasi (NoteList).
- * Tombol Edit membuka StudentFormModal.
+ * Tombol Edit membuka form edit langsung di dalam halaman (tanpa pop-up).
  *
  * Requirements: 6.5, 6.6, 9.2
  */
@@ -54,6 +54,9 @@ export default function StudentDetailPage() {
   const { toastSuccess, toastError } = useToast()
   const profile = useAuthStore((s) => s.profile)
   const activeAcademicYear = useAppStore((s) => s.activeAcademicYear)
+
+  // Hanya Staf_Admin yang dapat mengedit data pokok siswa (Req 1.4 & 6.6)
+  const canEdit = profile?.role === 'Staf_Admin'
 
   const [student, setStudent] = React.useState<Student | null>(null)
   const [classes, setClasses] = React.useState<Class[]>([])
@@ -66,7 +69,13 @@ export default function StudentDetailPage() {
   })
   const [loading, setLoading] = React.useState(true)
   const [notFound, setNotFound] = React.useState(false)
-  const [editOpen, setEditOpen] = React.useState(searchParams.get('edit') === '1')
+  const [isEditing, setIsEditing] = React.useState(false)
+
+  React.useEffect(() => {
+    if (canEdit && searchParams.get('edit') === '1') {
+      setIsEditing(true)
+    }
+  }, [canEdit, searchParams])
 
   // ── Muat data siswa ──
   React.useEffect(() => {
@@ -108,7 +117,16 @@ export default function StudentDetailPage() {
       .catch(() => {})
   }, [profile?.school_id, activeAcademicYear?.id])
 
-  // ── Handler edit ──
+  // ── Handler edit & batal edit ──
+  function handleCancelEdit() {
+    setIsEditing(false)
+    if (searchParams.has('edit')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('edit')
+      setSearchParams(next, { replace: true })
+    }
+  }
+
   async function handleEdit(values: StudentFormValues) {
     if (!student) return
     try {
@@ -128,10 +146,11 @@ export default function StudentDetailPage() {
       const updatedClasses = await getStudentClasses(student.id)
       setStudent(updated)
       setClasses(updatedClasses)
-      setEditOpen(false)
+      setIsEditing(false)
       if (searchParams.has('edit')) {
-        searchParams.delete('edit')
-        setSearchParams(searchParams, { replace: true })
+        const next = new URLSearchParams(searchParams)
+        next.delete('edit')
+        setSearchParams(next, { replace: true })
       }
       toastSuccess('Data siswa berhasil diperbarui')
     } catch (err) {
@@ -165,9 +184,6 @@ export default function StudentDetailPage() {
     )
   }
 
-  // Hanya Staf_Admin yang dapat mengedit data pokok siswa (Req 1.4 & 6.6)
-  const canEdit = profile?.role === 'Staf_Admin'
-
   return (
     <div className="space-y-6 p-6">
       <PageHeader
@@ -179,8 +195,8 @@ export default function StudentDetailPage() {
               <ArrowLeft className="mr-2 h-4 w-4" />
               Kembali
             </Button>
-            {canEdit && (
-              <Button size="sm" onClick={() => setEditOpen(true)}>
+            {canEdit && !isEditing && (
+              <Button size="sm" onClick={() => setIsEditing(true)}>
                 <Pencil className="mr-2 h-4 w-4" />
                 Edit
               </Button>
@@ -190,20 +206,32 @@ export default function StudentDetailPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Data diri */}
+        {/* Data diri / Form edit inline */}
         <div className="lg:col-span-2 space-y-6">
           <div className="rounded-lg border border-border bg-card">
             <div className="border-b border-border px-6 py-4">
-              <h2 className="text-base font-semibold text-foreground">Data Diri</h2>
+              <h2 className="text-base font-semibold text-foreground">
+                {isEditing && canEdit ? 'Edit Data Siswa' : 'Data Diri'}
+              </h2>
             </div>
-            <dl className="divide-y divide-border px-6">
-              <DetailRow label="Nama Lengkap" value={student.full_name} />
-              <DetailRow label="NIS" value={student.nis} />
-              <DetailRow label="Jenis Kelamin" value={student.gender} />
-              <DetailRow label="Tanggal Lahir" value={formatDate(student.date_of_birth)} />
-              <DetailRow label="Nama Orang Tua" value={student.parent_name} />
-              <DetailRow label="Kontak Orang Tua" value={student.parent_contact} />
-            </dl>
+            {isEditing && canEdit ? (
+              <StudentForm
+                student={{ ...student, class_id: classes[0]?.id ?? null }}
+                classes={allClasses}
+                onSubmit={handleEdit}
+                onCancel={handleCancelEdit}
+                submitLabel="Simpan Perubahan"
+              />
+            ) : (
+              <dl className="divide-y divide-border px-6">
+                <DetailRow label="Nama Lengkap" value={student.full_name} />
+                <DetailRow label="NIS" value={student.nis} />
+                <DetailRow label="Jenis Kelamin" value={student.gender} />
+                <DetailRow label="Tanggal Lahir" value={formatDate(student.date_of_birth)} />
+                <DetailRow label="Nama Orang Tua" value={student.parent_name} />
+                <DetailRow label="Kontak Orang Tua" value={student.parent_contact} />
+              </dl>
+            )}
           </div>
 
           {/* Catatan Perilaku & Prestasi (Req 6.5, 9.2) */}
@@ -269,21 +297,6 @@ export default function StudentDetailPage() {
           </div>
         </div>
       </div>
-
-      {/* Modal edit */}
-      <StudentFormModal
-        open={editOpen}
-        student={{ ...student, class_id: classes[0]?.id ?? null }}
-        classes={allClasses}
-        onSubmit={handleEdit}
-        onClose={() => {
-          setEditOpen(false)
-          if (searchParams.has('edit')) {
-            searchParams.delete('edit')
-            setSearchParams(searchParams, { replace: true })
-          }
-        }}
-      />
     </div>
   )
 }
