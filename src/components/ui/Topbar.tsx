@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Menu, Bell, Search, User, LogOut, Sun, Moon, Monitor, ShieldCheck, Clock, Check } from 'lucide-react'
+import { Menu, Bell, User, LogOut, Sun, Moon, Monitor, ShieldCheck, Clock, Check } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { useAppStore, type Theme } from '@/stores/appStore'
@@ -20,7 +20,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -169,13 +168,13 @@ export default function Topbar({ onMobileMenuToggle, className }: TopbarProps) {
       )}
       role="banner"
     >
-      {/* Hamburger button */}
+      {/* Hamburger button (hanya tampil di mobile untuk membuka drawer) */}
       <Button
         variant="ghost"
         size="icon"
         onClick={handleMobileToggle}
         aria-label="Toggle menu navigasi"
-        className="shrink-0"
+        className="shrink-0 lg:hidden"
       >
         <Menu className="h-5 w-5" />
       </Button>
@@ -190,20 +189,6 @@ export default function Topbar({ onMobileMenuToggle, className }: TopbarProps) {
         <span className="text-base font-bold text-primary">
           diCatat
         </span>
-      </div>
-
-      {/* Global search */}
-      <div className="relative ml-auto flex-1 lg:ml-0 lg:max-w-sm">
-        <Search
-          className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          type="search"
-          placeholder="Cari..."
-          className="w-full pl-9"
-          aria-label="Pencarian global"
-        />
       </div>
 
       <div className="ml-auto flex items-center gap-2">
