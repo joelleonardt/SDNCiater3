@@ -18,7 +18,7 @@ export interface WeeklyGridProps {
 }
 
 /**
- * Grid mingguan 6 kolom (Senin–Sabtu).
+ * Grid mingguan 5 kolom (Senin–Jumat).
  * Setiap kolom menampilkan daftar slot jadwal hari itu.
  * Requirements: 8.1, 8.2
  */
@@ -46,7 +46,7 @@ export default function WeeklyGrid({
   }, [schedules])
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {HARI.map((hari) => {
         const slots = byDay[hari.value] ?? []
         return (

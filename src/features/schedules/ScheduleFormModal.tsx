@@ -16,7 +16,6 @@ export const HARI = [
   { value: 3, label: 'Rabu' },
   { value: 4, label: 'Kamis' },
   { value: 5, label: 'Jumat' },
-  { value: 6, label: 'Sabtu' },
 ] as const
 
 // ─── Skema validasi ──────────────────────────────────────────────────────────
@@ -30,7 +29,7 @@ const jadwalSchema = z
       })
       .int()
       .min(1)
-      .max(6),
+      .max(5),
     class_id: z.string().min(1, 'Kelas wajib dipilih'),
     teacher_id: z.string().min(1, 'Guru pengajar wajib dipilih'),
     start_time: z.string().min(1, 'Jam mulai wajib diisi'),
