@@ -20,10 +20,18 @@ export interface GradeComponent {
 
 export interface GradeRow {
   student_id: string
+  nis?: string
   full_name: string
   /** key = grade_component_id, value = score */
   grades: Record<string, number>
 }
+
+export const DEFAULT_GRADE_COMPONENTS = [
+  { name: 'Tugas', weight: 20 },
+  { name: 'Ulangan Harian', weight: 30 },
+  { name: 'UTS', weight: 25 },
+  { name: 'UAS', weight: 25 },
+] as const
 
 // ─── Grade Components ─────────────────────────────────────────────────────────
 
@@ -47,16 +55,48 @@ export async function saveGradeComponents(
   if (components.length === 0) return
   const { class_id, semester_id } = components[0]
 
-  // Hapus komponen lama untuk kombinasi kelas + semester ini
-  const { error: deleteError } = await supabase
-    .from('grade_components')
-    .delete()
-    .eq('class_id', class_id)
-    .eq('semester_id', semester_id)
-  throwOnError(deleteError, 'Gagal menghapus komponen nilai lama')
+  // Pertahankan id komponen yang namanya sama agar nilai siswa di tabel `grades` tidak ikut terhapus
+  const existing = await getGradeComponents(class_id, semester_id)
+  const existingByName = new Map(
+    existing.map((c) => [c.name.trim().toLowerCase(), c])
+  )
 
-  const { error: insertError } = await db.from('grade_components').insert(components)
-  throwOnError(insertError, 'Gagal menyimpan komponen nilai')
+  const retainedIds = new Set<string>()
+  const toInsert: { class_id: string; semester_id: string; name: string; weight: number }[] = []
+
+  for (const comp of components) {
+    const trimmedName = comp.name.trim()
+    const match = existingByName.get(trimmedName.toLowerCase())
+    if (match) {
+      retainedIds.add(match.id)
+      if (match.weight !== comp.weight || match.name !== trimmedName) {
+        const { error: updateError } = await db
+          .from('grade_components')
+          .update({ name: trimmedName, weight: comp.weight })
+          .eq('id', match.id)
+        throwOnError(updateError, 'Gagal memperbarui komponen nilai')
+      }
+    } else {
+      toInsert.push({ ...comp, name: trimmedName })
+    }
+  }
+
+  const toDeleteIds = existing
+    .filter((c) => !retainedIds.has(c.id))
+    .map((c) => c.id)
+
+  if (toDeleteIds.length > 0) {
+    const { error: deleteError } = await supabase
+      .from('grade_components')
+      .delete()
+      .in('id', toDeleteIds)
+    throwOnError(deleteError, 'Gagal menghapus komponen nilai yang dihapus')
+  }
+
+  if (toInsert.length > 0) {
+    const { error: insertError } = await db.from('grade_components').insert(toInsert)
+    throwOnError(insertError, 'Gagal menyimpan komponen nilai baru')
+  }
 }
 
 // ─── Grades ───────────────────────────────────────────────────────────────────
@@ -65,10 +105,10 @@ export async function getGrades(
   classId: string,
   semesterId: string
 ): Promise<GradeRow[]> {
-  // Ambil semua siswa di kelas ini (cast ke any agar join students terima)
+  // Ambil semua siswa aktif di kelas ini (cast ke any agar join students terima)
   const { data: classStudents, error: csError } = await db
     .from('class_students')
-    .select('student_id, students(full_name)')
+    .select('student_id, students(full_name, nis, is_deleted)')
     .eq('class_id', classId)
   throwOnError(csError, 'Gagal memuat daftar siswa')
 
@@ -87,23 +127,29 @@ export async function getGrades(
     allGrades = gradesData ?? []
   }
 
-  type ClassStudentRow = { student_id: string; students: { full_name: string } | null }
-  // Gabungkan: satu baris per siswa
-  return ((classStudents ?? []) as ClassStudentRow[]).map((cs) => {
-    // Supabase returns joined relation as object or null
-    const student = cs.students as { full_name: string } | null
-    const gradesMap: Record<string, number> = {}
-    for (const g of allGrades) {
-      if (g.student_id === cs.student_id) {
-        gradesMap[g.grade_component_id] = g.score
+  type ClassStudentRow = {
+    student_id: string
+    students: { full_name: string; nis?: string; is_deleted?: boolean } | null
+  }
+  // Gabungkan: satu baris per siswa aktif, diurutkan abjad
+  return ((classStudents ?? []) as ClassStudentRow[])
+    .filter((cs) => cs.students && !cs.students.is_deleted)
+    .map((cs) => {
+      const student = cs.students!
+      const gradesMap: Record<string, number> = {}
+      for (const g of allGrades) {
+        if (g.student_id === cs.student_id) {
+          gradesMap[g.grade_component_id] = g.score
+        }
       }
-    }
-    return {
-      student_id: cs.student_id,
-      full_name: student?.full_name ?? '',
-      grades: gradesMap,
-    }
-  })
+      return {
+        student_id: cs.student_id,
+        nis: student.nis ?? '',
+        full_name: student.full_name ?? '',
+        grades: gradesMap,
+      }
+    })
+    .sort((a, b) => a.full_name.localeCompare(b.full_name, 'id'))
 }
 
 export async function saveGrades(
@@ -114,6 +160,18 @@ export async function saveGrades(
     .from('grades')
     .upsert(grades, { onConflict: 'student_id,grade_component_id' })
   throwOnError(error, 'Gagal menyimpan nilai')
+}
+
+export async function deleteGrade(
+  studentId: string,
+  gradeComponentId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('grades')
+    .delete()
+    .eq('student_id', studentId)
+    .eq('grade_component_id', gradeComponentId)
+  throwOnError(error, 'Gagal menghapus nilai komponen')
 }
 
 // ─── Calculation ──────────────────────────────────────────────────────────────

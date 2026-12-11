@@ -5,6 +5,7 @@ import {
   getGrades,
   saveGradeComponents,
   saveGrades,
+  deleteGrade,
   type GradeComponent,
   type GradeRow,
 } from '@/services/gradeService'
@@ -75,16 +76,66 @@ export function useGrades(classId: string, semesterId: string) {
 
   // Update satu nilai siswa secara lokal (optimistic — simpan via saveAllGrades)
   const updateScore = useCallback(
-    (studentId: string, componentId: string, score: number) => {
+    (studentId: string, componentId: string, score: number | undefined) => {
       setGradeRows((prev) =>
-        prev.map((row) =>
-          row.student_id === studentId
-            ? { ...row, grades: { ...row.grades, [componentId]: score } }
-            : row
-        )
+        prev.map((row) => {
+          if (row.student_id !== studentId) return row
+          const nextGrades = { ...row.grades }
+          if (score === undefined) {
+            delete nextGrades[componentId]
+          } else {
+            nextGrades[componentId] = score
+          }
+          return { ...row, grades: nextGrades }
+        })
       )
     },
     []
+  )
+
+  // Simpan nilai untuk satu siswa (dari modal Input Nilai) dan perbarui state lokal
+  const saveStudentGrades = useCallback(
+    async (studentId: string, scores: Record<string, number>) => {
+      const existingRow = gradeRows.find((r) => r.student_id === studentId)
+      const previousGrades = existingRow?.grades ?? {}
+
+      const payload = Object.entries(scores).map(([componentId, score]) => ({
+        student_id: studentId,
+        grade_component_id: componentId,
+        score,
+      }))
+      const removedIds = Object.keys(previousGrades).filter(
+        (compId) => scores[compId] === undefined
+      )
+
+      setSaving(true)
+      try {
+        if (payload.length > 0) {
+          await saveGrades(payload)
+        }
+        for (const compId of removedIds) {
+          await deleteGrade(studentId, compId)
+        }
+
+        setGradeRows((prev) =>
+          prev.map((row) =>
+            row.student_id === studentId
+              ? { ...row, grades: { ...scores } }
+              : row
+          )
+        )
+        toastSuccess('Nilai siswa berhasil disimpan dan terhubung ke Rapor Siswa')
+      } catch (err) {
+        toastError(
+          'Gagal menyimpan nilai',
+          err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan nilai.'
+        )
+        throw err
+      } finally {
+        setSaving(false)
+      }
+    },
+    [gradeRows, toastSuccess, toastError]
   )
 
   // Simpan semua nilai yang ada di state ke database
@@ -99,7 +150,7 @@ export function useGrades(classId: string, semesterId: string) {
     setSaving(true)
     try {
       await saveGrades(payload)
-      toastSuccess('Nilai berhasil disimpan')
+      toastSuccess('Semua nilai berhasil disimpan dan terhubung ke Rapor Siswa')
     } catch {
       toastError('Gagal menyimpan nilai')
     } finally {
@@ -114,6 +165,7 @@ export function useGrades(classId: string, semesterId: string) {
     saving,
     saveComponents: saveComponentsFn,
     updateScore,
+    saveStudentGrades,
     saveAllGrades,
   }
 }

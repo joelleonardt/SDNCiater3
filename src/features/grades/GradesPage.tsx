@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Plus, FileText } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useAppStore } from '@/stores/appStore'
 import { useToast } from '@/components/ui/Toast/useToast'
@@ -7,17 +9,21 @@ import { getErrorMessage } from '@/lib/utils'
 import { getSemestersByAcademicYear, getGradeScales } from '@/services/settingsService'
 import { useGrades } from './useGrades'
 import PageHeader from '@/components/ui/PageHeader'
+import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import GradeComponentsConfig from './GradeComponentsConfig'
 import GradeInputTable from './GradeInputTable'
+import GradeInputModal from './GradeInputModal'
 import type { Class, Semester, GradeScale } from '@/types/database.types'
 
 /**
  * Halaman pengelolaan nilai: pilih kelas + semester,
- * lalu konfigurasi komponen nilai dan input nilai siswa.
+ * lalu konfigurasi komponen nilai dan input nilai siswa (terhubung ke Rapor Siswa).
  * Requirements: 10.1–10.9
  */
 export default function GradesPage() {
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const profile = useAuthStore((s) => s.profile)
   const activeAcademicYear = useAppStore((s) => s.activeAcademicYear)
   const { toastError } = useToast()
@@ -26,8 +32,12 @@ export default function GradesPage() {
   const [classes, setClasses] = React.useState<Class[]>([])
   const [semesters, setSemesters] = React.useState<Semester[]>([])
   const [gradeScales, setGradeScales] = React.useState<GradeScale[]>([])
-  const [classId, setClassId] = React.useState('')
-  const [semesterId, setSemesterId] = React.useState('')
+  const [classId, setClassId] = React.useState(() => searchParams.get('classId') ?? '')
+  const [semesterId, setSemesterId] = React.useState(() => searchParams.get('semesterId') ?? '')
+
+  // Modal Input Nilai per siswa
+  const [inputModalOpen, setInputModalOpen] = React.useState(false)
+  const [modalStudentId, setModalStudentId] = React.useState<string | undefined>(undefined)
 
   // Muat kelas & skala nilai saat sekolah / tahun ajaran aktif berubah
   React.useEffect(() => {
@@ -43,9 +53,14 @@ export default function GradesPage() {
       return
     }
     getClasses(profile.school_id, activeAcademicYear.id)
-      .then(setClasses)
+      .then((list) => {
+        setClasses(list)
+        if (list.length > 0 && !classId) {
+          setClassId(list[0].id)
+        }
+      })
       .catch((err) => toastError('Gagal memuat daftar kelas', getErrorMessage(err, 'Terjadi kesalahan.')))
-  }, [profile?.school_id, activeAcademicYear?.id, toastError])
+  }, [profile?.school_id, activeAcademicYear?.id, toastError]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Muat semester saat tahun ajaran aktif berubah
   React.useEffect(() => {
@@ -63,13 +78,56 @@ export default function GradesPage() {
   }, [activeAcademicYear?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Data nilai ────────────────────────────────────────────────────────────
-  const { components, gradeRows, loading, saving, saveComponents, updateScore, saveAllGrades } =
-    useGrades(classId, semesterId)
+  const {
+    components,
+    gradeRows,
+    loading,
+    saving,
+    saveComponents,
+    updateScore,
+    saveStudentGrades,
+    saveAllGrades,
+  } = useGrades(classId, semesterId)
 
-  // Hanya Staf_Admin yang dapat mengonfigurasi komponen nilai (Req 10.1)
-  const canEditComponents = profile?.role === 'Staf_Admin'
-  // Guru dan Staf_Admin dapat menginput nilai siswa (Req 10.4)
+  // Staf_Admin & Guru dapat mengelola komponen nilai dan menginput nilai siswa
+  const canEditComponents = profile?.role === 'Staf_Admin' || profile?.role === 'Guru'
   const canInputGrades = profile?.role === 'Guru' || profile?.role === 'Staf_Admin'
+
+  // Jika dibuka dengan ?studentId=... (misal dari Tab Laporan), langsung buka modal input siswa tersebut
+  React.useEffect(() => {
+    const requestedStudentId = searchParams.get('studentId')
+    if (!requestedStudentId || !canInputGrades || loading) return
+    if (components.length > 0 && gradeRows.some((r) => r.student_id === requestedStudentId)) {
+      setModalStudentId(requestedStudentId)
+      setInputModalOpen(true)
+      const next = new URLSearchParams(searchParams)
+      next.delete('studentId')
+      setSearchParams(next, { replace: true })
+    }
+  }, [searchParams, setSearchParams, canInputGrades, loading, components.length, gradeRows])
+
+  function handleOpenInputModal(studentId?: string) {
+    setModalStudentId(studentId)
+    setInputModalOpen(true)
+  }
+
+  function handleOpenReport(studentId?: string) {
+    const params = new URLSearchParams({
+      tab: 'rapor',
+      classId,
+      semesterId,
+    })
+    if (studentId) params.set('studentId', studentId)
+    navigate(`/reports?${params.toString()}`)
+  }
+
+  const totalWeight = components.reduce((acc, c) => acc + c.weight, 0)
+  const canOpenInputModal =
+    canInputGrades &&
+    Boolean(classId && semesterId) &&
+    components.length > 0 &&
+    totalWeight === 100 &&
+    gradeRows.length > 0
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -80,6 +138,30 @@ export default function GradesPage() {
           activeAcademicYear
             ? `Tahun ajaran: ${activeAcademicYear.name}`
             : 'Pilih tahun ajaran aktif di pengaturan'
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {classId && semesterId && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleOpenReport()}
+              >
+                <FileText className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Buka Rapor Siswa
+              </Button>
+            )}
+            {canInputGrades && classId && semesterId && (
+              <Button
+                type="button"
+                disabled={!canOpenInputModal}
+                onClick={() => handleOpenInputModal()}
+              >
+                <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Input Nilai
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -147,6 +229,8 @@ export default function GradesPage() {
               readOnly={!canInputGrades}
               onUpdateScore={updateScore}
               onSave={saveAllGrades}
+              onOpenStudentInput={handleOpenInputModal}
+              onOpenStudentReport={handleOpenReport}
             />
           </section>
         </div>
@@ -155,6 +239,21 @@ export default function GradesPage() {
           Pilih kelas dan semester untuk mulai mengelola nilai.
         </p>
       )}
+
+      {/* Modal Input / Edit Nilai per siswa */}
+      <GradeInputModal
+        open={inputModalOpen}
+        gradeRows={gradeRows}
+        initialStudentId={modalStudentId}
+        components={components}
+        gradeScales={gradeScales}
+        saving={saving}
+        onSave={saveStudentGrades}
+        onClose={() => {
+          setInputModalOpen(false)
+          setModalStudentId(undefined)
+        }}
+      />
     </div>
   )
 }

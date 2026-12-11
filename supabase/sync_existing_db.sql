@@ -1404,3 +1404,35 @@ CREATE POLICY "curriculum_tps_delete_school"
     public.get_my_role() IN ('Guru', 'Kepala_Sekolah', 'Staf_Admin')
     AND (school_id IS NULL OR school_id = public.get_my_school_id())
   );
+
+-- ---------------------------------------------------------------------------
+-- 9. Policy grade_components untuk Guru agar Guru dapat mengonfigurasi
+--    komponen nilai kelasnya sendiri sebelum menginput nilai rapor
+-- ---------------------------------------------------------------------------
+DROP POLICY IF EXISTS "guru_grade_components_insert" ON public.grade_components;
+CREATE POLICY "guru_grade_components_insert" ON public.grade_components
+  FOR INSERT
+  WITH CHECK (
+    public.is_guru_of_class(class_id)
+    AND public.get_my_role() = 'Guru'
+  );
+
+DROP POLICY IF EXISTS "guru_grade_components_update" ON public.grade_components;
+CREATE POLICY "guru_grade_components_update" ON public.grade_components
+  FOR UPDATE
+  USING (
+    public.is_guru_of_class(class_id)
+    AND public.get_my_role() = 'Guru'
+  )
+  WITH CHECK (
+    public.is_guru_of_class(class_id)
+    AND public.get_my_role() = 'Guru'
+  );
+
+DROP POLICY IF EXISTS "guru_grade_components_delete" ON public.grade_components;
+CREATE POLICY "guru_grade_components_delete" ON public.grade_components
+  FOR DELETE
+  USING (
+    public.is_guru_of_class(class_id)
+    AND public.get_my_role() = 'Guru'
+  );

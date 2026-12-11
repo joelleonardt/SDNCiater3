@@ -4,7 +4,7 @@
  */
 
 import { getAttendanceRecap } from './attendanceService'
-import { getStudentAttendanceSummary } from './studentService'
+import { getStudentAttendanceSummary, type StudentAttendanceSummary } from './studentService'
 import { getGradeScales } from './settingsService'
 import { supabase } from './supabase'
 import { escapeHtml, printHTML } from '@/lib/pdfGenerator'
@@ -120,20 +120,36 @@ export async function generateAttendancePdf(
 
 // ─── Rapor Siswa ──────────────────────────────────────────────────────────────
 
-interface GradeRow {
+export interface ReportGradeItem {
   component_name: string
   weight: number
   score: number
 }
 
+export interface StudentReportCardData {
+  studentName: string
+  nis: string
+  schoolName: string
+  schoolAddress: string
+  principalName: string
+  className: string
+  homeroomTeacher: string
+  semesterName: string
+  academicYearName: string
+  grades: ReportGradeItem[]
+  nilaiAkhir: number
+  hurufAkhir: string
+  attendanceSummary: StudentAttendanceSummary
+}
+
 /**
- * Generate rapor siswa untuk semester tertentu sebagai PDF cetak.
- * Requirements: 11.2, 11.3, 11.4, 11.5, 11.6, 11.7
+ * Ambil data lengkap Rapor Siswa (identitas, nilai tertimbang dari tab Nilai, dan kehadiran).
+ * Mengembalikan `grades: []` jika nilai belum diinput agar UI Laporan bisa menampilkan pratinjau/status.
  */
-export async function generateReportCardPdf(
+export async function getStudentReportCardData(
   studentId: string,
   semesterId: string
-): Promise<void> {
+): Promise<StudentReportCardData> {
   const [studentRes, gradeRes, semesterRes, attendanceSummary] = await withTimeout(
     Promise.all([
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -162,42 +178,61 @@ export async function generateReportCardPdf(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const student = studentRes.data as any
 
-  // Normalkan hasil — filter baris yang semester_id cocok
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const grades: GradeRow[] = ((gradeRes.data ?? []) as any[])
+  const grades: ReportGradeItem[] = ((gradeRes.data ?? []) as any[])
     .filter((g) => g.grade_components && g.grade_components.semester_id === semesterId)
     .map((g) => ({
       component_name: g.grade_components.name as string,
       weight: g.grade_components.weight as number,
-      score: g.score as number,
+      score: Number(g.score),
     }))
-
-  if (grades.length === 0) {
-    throw new Error('Belum ada data nilai untuk siswa pada semester yang dipilih.')
-  }
+    .sort((a, b) => a.component_name.localeCompare(b.component_name, 'id'))
 
   const gradeScales = student.school_id
     ? await withTimeout(getGradeScales(student.school_id))
     : []
 
-  // Hitung nilai akhir (rata-rata berbobot, 2 desimal)
   const totalWeight = grades.reduce((s, g) => s + g.weight, 0)
   const nilaiAkhir =
     totalWeight > 0
       ? Math.round((grades.reduce((s, g) => s + g.score * g.weight, 0) / totalWeight) * 100) / 100
       : 0
-  const hurufAkhir = scoreToLetter(nilaiAkhir, gradeScales)
+  const hurufAkhir = grades.length > 0 ? scoreToLetter(nilaiAkhir, gradeScales) : '—'
 
-  const schoolName = escapeHtml(student.schools?.name ?? 'Sekolah')
-  const schoolAddress = escapeHtml(student.schools?.address ?? '')
-  const principalName = escapeHtml(student.schools?.principal_name ?? 'Kepala Sekolah')
   const firstEnrollment = Array.isArray(student.class_students) ? student.class_students[0] : null
-  const className = escapeHtml(firstEnrollment?.classes?.name ?? '—')
-  const homeroomTeacher = escapeHtml(firstEnrollment?.classes?.profiles?.full_name ?? 'Wali Kelas')
-  const semesterName = escapeHtml(semesterRes.data?.name ?? '—')
-  const academicYearName = escapeHtml(semesterRes.data?.academic_years?.name ?? '—')
 
-  const rows = grades
+  return {
+    studentName: student.full_name ?? '—',
+    nis: student.nis ?? '—',
+    schoolName: student.schools?.name ?? 'Sekolah',
+    schoolAddress: student.schools?.address ?? '',
+    principalName: student.schools?.principal_name ?? 'Kepala Sekolah',
+    className: firstEnrollment?.classes?.name ?? '—',
+    homeroomTeacher: firstEnrollment?.classes?.profiles?.full_name ?? 'Wali Kelas',
+    semesterName: semesterRes.data?.name ?? '—',
+    academicYearName: semesterRes.data?.academic_years?.name ?? '—',
+    grades,
+    nilaiAkhir,
+    hurufAkhir,
+    attendanceSummary,
+  }
+}
+
+/**
+ * Generate rapor siswa untuk semester tertentu sebagai PDF cetak.
+ * Requirements: 11.2, 11.3, 11.4, 11.5, 11.6, 11.7
+ */
+export async function generateReportCardPdf(
+  studentId: string,
+  semesterId: string
+): Promise<void> {
+  const data = await getStudentReportCardData(studentId, semesterId)
+
+  if (data.grades.length === 0) {
+    throw new Error('Belum ada data nilai untuk siswa pada semester yang dipilih.')
+  }
+
+  const rows = data.grades
     .map(
       (g, i) => `
       <tr>
@@ -210,10 +245,10 @@ export async function generateReportCardPdf(
     .join('')
 
   const html = `
-    <h1>${schoolName} — Rapor Siswa</h1>
-    ${schoolAddress ? `<p class="meta">${schoolAddress}</p>` : ''}
-    <p><strong>Nama:</strong> ${escapeHtml(student.full_name)} &nbsp;|&nbsp; <strong>NIS:</strong> ${escapeHtml(student.nis)}</p>
-    <p><strong>Kelas:</strong> ${className} &nbsp;|&nbsp; <strong>Tahun Ajaran:</strong> ${academicYearName} — Semester ${semesterName}</p>
+    <h1>${escapeHtml(data.schoolName)} — Rapor Siswa</h1>
+    ${data.schoolAddress ? `<p class="meta">${escapeHtml(data.schoolAddress)}</p>` : ''}
+    <p><strong>Nama:</strong> ${escapeHtml(data.studentName)} &nbsp;|&nbsp; <strong>NIS:</strong> ${escapeHtml(data.nis)}</p>
+    <p><strong>Kelas:</strong> ${escapeHtml(data.className)} &nbsp;|&nbsp; <strong>Tahun Ajaran:</strong> ${escapeHtml(data.academicYearName)} — Semester ${escapeHtml(data.semesterName)}</p>
     <table>
       <thead>
         <tr>
@@ -227,7 +262,7 @@ export async function generateReportCardPdf(
       <tfoot>
         <tr>
           <td colspan="3" style="text-align:right; font-weight:bold">Nilai Akhir / Predikat</td>
-          <td style="text-align:center; font-weight:bold">${formatNumber(nilaiAkhir, 2)} (${escapeHtml(hurufAkhir)})</td>
+          <td style="text-align:center; font-weight:bold">${formatNumber(data.nilaiAkhir, 2)} (${escapeHtml(data.hurufAkhir)})</td>
         </tr>
       </tfoot>
     </table>
@@ -235,10 +270,10 @@ export async function generateReportCardPdf(
     <h2 style="font-size:13pt; margin-top:20px; margin-bottom:8px">Ringkasan Kehadiran</h2>
     <table style="width:320px">
       <tbody>
-        <tr><td>Hadir</td><td style="text-align:center; width:80px">${formatNumber(attendanceSummary.hadir)} hari</td></tr>
-        <tr><td>Sakit</td><td style="text-align:center">${formatNumber(attendanceSummary.sakit)} hari</td></tr>
-        <tr><td>Izin</td><td style="text-align:center">${formatNumber(attendanceSummary.izin)} hari</td></tr>
-        <tr><td>Alfa</td><td style="text-align:center">${formatNumber(attendanceSummary.alfa)} hari</td></tr>
+        <tr><td>Hadir</td><td style="text-align:center; width:80px">${formatNumber(data.attendanceSummary.hadir)} hari</td></tr>
+        <tr><td>Sakit</td><td style="text-align:center">${formatNumber(data.attendanceSummary.sakit)} hari</td></tr>
+        <tr><td>Izin</td><td style="text-align:center">${formatNumber(data.attendanceSummary.izin)} hari</td></tr>
+        <tr><td>Alfa</td><td style="text-align:center">${formatNumber(data.attendanceSummary.alfa)} hari</td></tr>
       </tbody>
     </table>
 
@@ -247,8 +282,8 @@ export async function generateReportCardPdf(
       <tbody>
         <tr>
           <td style="border:none; text-align:center; width:33%">Orang Tua / Wali<br/><br/><br/><br/>(___________________)</td>
-          <td style="border:none; text-align:center; width:33%">Wali Kelas<br/><br/><br/><br/>(${homeroomTeacher})</td>
-          <td style="border:none; text-align:center; width:33%">Kepala Sekolah<br/><br/><br/><br/>(${principalName})</td>
+          <td style="border:none; text-align:center; width:33%">Wali Kelas<br/><br/><br/><br/>(${escapeHtml(data.homeroomTeacher)})</td>
+          <td style="border:none; text-align:center; width:33%">Kepala Sekolah<br/><br/><br/><br/>(${escapeHtml(data.principalName)})</td>
         </tr>
       </tbody>
     </table>

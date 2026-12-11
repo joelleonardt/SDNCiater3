@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Loader2, AlertTriangle } from 'lucide-react'
+import { Loader2, AlertTriangle, PencilLine, FileText } from 'lucide-react'
 import SkeletonTable from '@/components/ui/SkeletonTable'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,8 +16,10 @@ interface Props {
   loading: boolean
   saving: boolean
   readOnly?: boolean
-  onUpdateScore: (studentId: string, componentId: string, score: number) => void
+  onUpdateScore: (studentId: string, componentId: string, score: number | undefined) => void
   onSave: () => void
+  onOpenStudentInput?: (studentId: string) => void
+  onOpenStudentReport?: (studentId: string) => void
 }
 
 /**
@@ -34,8 +36,11 @@ export default function GradeInputTable({
   readOnly = false,
   onUpdateScore,
   onSave,
+  onOpenStudentInput,
+  onOpenStudentReport,
 }: Props) {
   const [scoreError, setScoreError] = React.useState<string | null>(null)
+  const showActionsColumn = Boolean((!readOnly && onOpenStudentInput) || onOpenStudentReport)
 
   if (loading) {
     return <SkeletonTable isLoading columns={components.length + 3} rows={5} />
@@ -164,11 +169,17 @@ export default function GradeInputTable({
                 <th className="px-4 py-3 text-center font-semibold min-w-[80px]">
                   Predikat
                 </th>
+                {showActionsColumn && (
+                  <th className="px-4 py-3 text-center font-semibold min-w-[170px]">
+                    Aksi
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {gradeRows.map((row, idx) => {
                 const finalScore = finalScores[idx]
+                const hasAnyScore = Object.keys(row.grades).length > 0
                 const letter =
                   finalScore !== null ? scoreToLetter(finalScore, gradeScales) : '—'
                 return (
@@ -189,7 +200,11 @@ export default function GradeInputTable({
                           value={row.grades[comp.id] ?? ''}
                           onChange={(e) => {
                             const rawVal = e.target.value
-                            if (rawVal === '') return
+                            if (rawVal === '') {
+                              setScoreError(null)
+                              onUpdateScore(row.student_id, comp.id, undefined)
+                              return
+                            }
                             const val = Number(rawVal)
                             if (isNaN(val) || val < 0 || val > 100) {
                               setScoreError('Nilai harus berupa angka antara 0 dan 100.')
@@ -208,6 +223,39 @@ export default function GradeInputTable({
                     <td className="px-4 py-2 text-center font-semibold">
                       {letter}
                     </td>
+                    {showActionsColumn && (
+                      <td className="px-3 py-2 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
+                          {!readOnly && onOpenStudentInput && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={!weightValid || saving}
+                              onClick={() => onOpenStudentInput(row.student_id)}
+                              aria-label={`${hasAnyScore ? 'Edit' : 'Input'} nilai ${row.full_name}`}
+                              className="h-7 px-2.5 text-xs"
+                            >
+                              <PencilLine className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                              {hasAnyScore ? 'Edit Nilai' : 'Input Nilai'}
+                            </Button>
+                          )}
+                          {onOpenStudentReport && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => onOpenStudentReport(row.student_id)}
+                              aria-label={`Lihat rapor ${row.full_name}`}
+                              className="h-7 px-2 text-xs text-primary hover:text-primary"
+                            >
+                              <FileText className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                              Rapor
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 )
               })}

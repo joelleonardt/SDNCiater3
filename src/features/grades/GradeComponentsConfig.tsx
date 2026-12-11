@@ -6,7 +6,7 @@ import { Trash2, Plus, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import type { GradeComponent } from '@/services/gradeService'
+import { DEFAULT_GRADE_COMPONENTS, type GradeComponent } from '@/services/gradeService'
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -161,6 +161,17 @@ export default function GradeComponentsConfig({
               <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Tambah Komponen
             </Button>
+            {fields.length === 0 && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={saving}
+                onClick={() => onSave(DEFAULT_GRADE_COMPONENTS.map((c) => ({ ...c })))}
+              >
+                {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />}
+                Gunakan Komponen Default (Tugas, UH, UTS, UAS)
+              </Button>
+            )}
             {fields.length > 0 && (
               <Button
                 type="submit"
