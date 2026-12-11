@@ -13,8 +13,18 @@ import {
   RefreshCw,
   AlertTriangle,
   Printer,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  ChevronDown,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -33,6 +43,8 @@ import {
   sendBulkJournalReminders,
   isUsingLocalJournalFallback,
   printDailyJournalsPdf,
+  exportDailyJournalsCsv,
+  exportDailyJournalsExcel,
   getCurriculumTps,
   type DailyJournalWithDetails,
   type JournalStatus,
@@ -218,11 +230,11 @@ export default function JournalsPage() {
     }
   }
 
-  function handlePrintJournals() {
+  function handleExportJournals(format: 'excel' | 'csv' | 'pdf') {
     if (printStartDate && printEndDate && printStartDate > printEndDate) {
       toastError(
         'Rentang tanggal tidak valid',
-        'Tanggal awal cetak tidak boleh melebihi tanggal akhir.'
+        'Tanggal awal ekspor tidak boleh melebihi tanggal akhir.'
       )
       return
     }
@@ -232,15 +244,24 @@ export default function JournalsPage() {
       return true
     })
     const targetList = filteredForPrint.length > 0 ? filteredForPrint : journals
+    const opts = {
+      startDate: printStartDate || undefined,
+      endDate: printEndDate || undefined,
+      schoolName: 'UPTD SDN Ciater 03',
+    }
     try {
-      printDailyJournalsPdf(targetList, {
-        startDate: printStartDate || undefined,
-        endDate: printEndDate || undefined,
-        schoolName: 'SDN Ciater 03',
-      })
-      toastSuccess('Dialog cetak dibuka', 'Gunakan dialog cetak browser untuk menyimpan PDF.')
+      if (format === 'excel') {
+        exportDailyJournalsExcel(targetList, opts)
+        toastSuccess('Jurnal pembelajaran (Excel) berhasil diunduh')
+      } else if (format === 'csv') {
+        exportDailyJournalsCsv(targetList, opts)
+        toastSuccess('Jurnal pembelajaran (CSV) berhasil diunduh')
+      } else {
+        printDailyJournalsPdf(targetList, opts)
+        toastSuccess('Dialog cetak dibuka', 'Gunakan dialog cetak browser untuk menyimpan PDF.')
+      }
     } catch (err) {
-      toastError('Gagal mencetak jurnal', (err as Error).message)
+      toastError('Gagal mengekspor jurnal', (err as Error).message)
     }
   }
 
@@ -375,10 +396,38 @@ export default function JournalsPage() {
             onChange={(e) => setPrintEndDate(e.target.value)}
             className="h-9 w-36 text-xs"
           />
-          <Button type="button" size="sm" onClick={handlePrintJournals}>
-            <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            Cetak Jurnal
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="sm" aria-label="Ekspor jurnal pembelajaran">
+                <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                Ekspor Jurnal
+                <ChevronDown className="ml-1.5 h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem
+                onClick={() => handleExportJournals('excel')}
+                className="cursor-pointer gap-2 text-xs"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                <span>Unduh Excel (.xls)</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => handleExportJournals('csv')}
+                className="cursor-pointer gap-2 text-xs"
+              >
+                <FileText className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                <span>Unduh CSV (.csv)</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => handleExportJournals('pdf')}
+                className="cursor-pointer gap-2 text-xs"
+              >
+                <Printer className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                <span>Cetak / Unduh PDF</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             type="button"
             variant="outline"

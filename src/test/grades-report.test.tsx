@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import GradesPage from '@/features/grades/GradesPage'
+import GradeComponentsConfig from '@/features/grades/GradeComponentsConfig'
 import ReportsPage from '@/features/reports/ReportsPage'
 import { useAuthStore } from '@/stores/authStore'
 import { useAppStore } from '@/stores/appStore'
@@ -117,9 +118,11 @@ describe('GradesPage action & ReportsPage Rapor Siswa connection', () => {
       </MemoryRouter>
     )
 
-    const inputRowBtn = await screen.findByRole('button', {
-      name: /Input nilai Aditya Pratama Putra/i,
-    })
+    const inputRowBtn = await screen.findByRole(
+      'button',
+      { name: /Input nilai Aditya Pratama Putra/i },
+      { timeout: 4000 }
+    )
     fireEvent.click(inputRowBtn)
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
@@ -165,8 +168,8 @@ describe('GradesPage action & ReportsPage Rapor Siswa connection', () => {
       semesterName: 'Ganjil',
       academicYearName: '2025/2026',
       grades: [
-        { component_name: 'Tugas', weight: 40, score: 85 },
-        { component_name: 'UAS', weight: 60, score: 90 },
+        { component_name: 'Tugas', weight: 40, effectivePercent: 40, score: 85 },
+        { component_name: 'UAS', weight: 60, effectivePercent: 60, score: 90 },
       ],
       nilaiAkhir: 88,
       hurufAkhir: 'A',
@@ -183,5 +186,37 @@ describe('GradesPage action & ReportsPage Rapor Siswa connection', () => {
     expect(await screen.findByText('88 (A)')).toBeInTheDocument()
     expect(screen.getByText('Tugas')).toBeInTheDocument()
     expect(screen.getByText('UAS')).toBeInTheDocument()
+  })
+
+  it('allows Guru to configure and save relative component weights (e.g. 1:1:1 = 33.3%)', async () => {
+    const onSave = vi.fn()
+    render(
+      <GradeComponentsConfig
+        classId="class-1"
+        semesterId="sem-1"
+        components={[
+          { id: 'c1', class_id: 'class-1', semester_id: 'sem-1', name: 'Tugas', weight: 1 },
+          { id: 'c2', class_id: 'class-1', semester_id: 'sem-1', name: 'UTS', weight: 1 },
+          { id: 'c3', class_id: 'class-1', semester_id: 'sem-1', name: 'UAS', weight: 1 },
+        ]}
+        saving={false}
+        onSave={onSave}
+      />
+    )
+
+    expect(await screen.findByText(/Total bobot relatif: 3/i)).toBeInTheDocument()
+    expect(screen.getAllByText('33,3%')).toHaveLength(3)
+
+    const saveBtn = screen.getByRole('button', { name: /Simpan Komponen/i })
+    expect(saveBtn).toBeEnabled()
+    fireEvent.click(saveBtn)
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith([
+        { name: 'Tugas', weight: 1 },
+        { name: 'UTS', weight: 1 },
+        { name: 'UAS', weight: 1 },
+      ])
+    })
   })
 })

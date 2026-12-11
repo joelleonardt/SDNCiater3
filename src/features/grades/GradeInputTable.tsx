@@ -55,7 +55,7 @@ export default function GradeInputTable({
   }
 
   const totalWeight = components.reduce((acc, c) => acc + c.weight, 0)
-  const weightValid = totalWeight === 100
+  const weightValid = totalWeight > 0
 
   if (gradeRows.length === 0) {
     return (
@@ -88,7 +88,7 @@ export default function GradeInputTable({
 
   return (
     <div className="space-y-4">
-      {/* Peringatan bila total bobot != 100 (Req 10.3) */}
+      {/* Peringatan bila total bobot <= 0 */}
       {!weightValid && (
         <div
           role="alert"
@@ -96,8 +96,7 @@ export default function GradeInputTable({
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Total bobot komponen nilai saat ini adalah {totalWeight}%. Formulir input nilai
-            dinonaktifkan hingga total bobot komponen nilai tepat 100%.
+            Total bobot komponen nilai harus lebih dari 0 sebelum menginput nilai.
           </span>
         </div>
       )}
@@ -152,17 +151,22 @@ export default function GradeInputTable({
                 <th className="px-4 py-3 text-left font-medium text-muted-foreground min-w-[160px]">
                   Nama Siswa
                 </th>
-                {components.map((comp) => (
-                  <th
-                    key={comp.id}
-                    className="px-4 py-3 text-center font-medium text-muted-foreground min-w-[96px]"
-                  >
-                    <div>{comp.name}</div>
-                    <div className="text-xs font-normal text-muted-foreground/70">
-                      Bobot {comp.weight}%
-                    </div>
-                  </th>
-                ))}
+                {components.map((comp) => {
+                  const pct = totalWeight > 0 ? (comp.weight / totalWeight) * 100 : 0
+                  return (
+                    <th
+                      key={comp.id}
+                      className="px-4 py-3 text-center font-medium text-muted-foreground min-w-[96px]"
+                    >
+                      <div>{comp.name}</div>
+                      <div className="text-xs font-normal text-muted-foreground/70">
+                        {totalWeight === 100
+                          ? `Bobot ${comp.weight}%`
+                          : `Bobot ${comp.weight} (${formatNumber(pct, 1)}%)`}
+                      </div>
+                    </th>
+                  )
+                })}
                 <th className="px-4 py-3 text-center font-semibold min-w-[96px]">
                   Nilai Akhir
                 </th>

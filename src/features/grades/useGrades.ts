@@ -10,6 +10,19 @@ import {
   type GradeRow,
 } from '@/services/gradeService'
 
+function formatGradeSaveError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : ''
+  const lower = raw.toLowerCase()
+  if (
+    lower.includes('row-level security') ||
+    lower.includes('42501') ||
+    lower.includes('permission denied')
+  ) {
+    return 'Izin database untuk Guru pada tabel komponen/nilai belum aktif. Jalankan script SQL supabase/fix_grades_rls.sql di Supabase SQL Editor.'
+  }
+  return raw || fallback
+}
+
 /**
  * Hook untuk mengelola komponen nilai dan input nilai siswa
  * dalam satu kelas pada satu semester.
@@ -50,7 +63,7 @@ export function useGrades(classId: string, semesterId: string) {
     return () => { cancelled = true }
   }, [classId, semesterId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Simpan komponen nilai (delete + insert), lalu reload
+  // Simpan komponen nilai (update/insert/delete), lalu reload
   const saveComponentsFn = useCallback(
     async (newComponents: { name: string; weight: number }[]) => {
       setSaving(true)
@@ -65,8 +78,11 @@ export function useGrades(classId: string, semesterId: string) {
         setComponents(comps)
         setGradeRows(rows)
         toastSuccess('Komponen nilai berhasil disimpan')
-      } catch {
-        toastError('Gagal menyimpan komponen nilai')
+      } catch (err) {
+        toastError(
+          'Gagal menyimpan komponen nilai',
+          formatGradeSaveError(err, 'Terjadi kesalahan saat menyimpan komponen nilai.')
+        )
       } finally {
         setSaving(false)
       }
@@ -128,7 +144,7 @@ export function useGrades(classId: string, semesterId: string) {
       } catch (err) {
         toastError(
           'Gagal menyimpan nilai',
-          err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan nilai.'
+          formatGradeSaveError(err, 'Terjadi kesalahan saat menyimpan nilai.')
         )
         throw err
       } finally {
@@ -151,8 +167,11 @@ export function useGrades(classId: string, semesterId: string) {
     try {
       await saveGrades(payload)
       toastSuccess('Semua nilai berhasil disimpan dan terhubung ke Rapor Siswa')
-    } catch {
-      toastError('Gagal menyimpan nilai')
+    } catch (err) {
+      toastError(
+        'Gagal menyimpan nilai',
+        formatGradeSaveError(err, 'Terjadi kesalahan saat menyimpan nilai.')
+      )
     } finally {
       setSaving(false)
     }

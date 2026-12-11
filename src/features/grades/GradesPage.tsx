@@ -1,15 +1,23 @@
 import * as React from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, FileText } from 'lucide-react'
+import { Plus, FileText, Download, FileSpreadsheet, ChevronDown } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useAppStore } from '@/stores/appStore'
 import { useToast } from '@/components/ui/Toast/useToast'
 import { getClasses } from '@/services/classService'
-import { getErrorMessage } from '@/lib/utils'
+import { formatNumber, getErrorMessage, scoreToLetter } from '@/lib/utils'
+import { exportToCsv, exportToExcel, sanitizeFilename, type ExportCell } from '@/lib/dataExport'
+import { calculateWeightedAverage } from '@/services/gradeService'
 import { getSemestersByAcademicYear, getGradeScales } from '@/services/settingsService'
 import { useGrades } from './useGrades'
 import PageHeader from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
 import GradeComponentsConfig from './GradeComponentsConfig'
 import GradeInputTable from './GradeInputTable'
@@ -26,7 +34,7 @@ export default function GradesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const profile = useAuthStore((s) => s.profile)
   const activeAcademicYear = useAppStore((s) => s.activeAcademicYear)
-  const { toastError } = useToast()
+  const { toastSuccess, toastError } = useToast()
 
   // ── Pilihan kelas & semester ───────────────────────────────────────────────
   const [classes, setClasses] = React.useState<Class[]>([])
@@ -126,8 +134,58 @@ export default function GradesPage() {
     canInputGrades &&
     Boolean(classId && semesterId) &&
     components.length > 0 &&
-    totalWeight === 100 &&
+    totalWeight > 0 &&
     gradeRows.length > 0
+  const canExportGrades = Boolean(classId && semesterId) && components.length > 0 && gradeRows.length > 0
+
+  function handleExportGrades(format: 'excel' | 'csv') {
+    if (!canExportGrades) return
+    const selectedClassName = classes.find((c) => c.id === classId)?.name ?? 'Kelas'
+    const selectedSemesterName = semesters.find((s) => s.id === semesterId)?.name ?? 'Semester'
+    const headers = [
+      'No',
+      'NIS',
+      'Nama Siswa',
+      ...components.map((c) => {
+        const pct = totalWeight > 0 ? (c.weight / totalWeight) * 100 : 0
+        return `${c.name} (${formatNumber(pct, 1)}%)`
+      }),
+      'Nilai Akhir',
+      'Predikat',
+    ]
+
+    const rows: ExportCell[][] = gradeRows.map((row, idx) => {
+      const hasAny = Object.keys(row.grades).length > 0
+      const finalScore = hasAny
+        ? Math.round(calculateWeightedAverage(row.grades, components) * 100) / 100
+        : null
+      const letter = finalScore !== null ? scoreToLetter(finalScore, gradeScales) : '—'
+      return [
+        idx + 1,
+        row.nis ?? '',
+        row.full_name,
+        ...components.map((c) => row.grades[c.id] ?? ''),
+        finalScore ?? '',
+        letter,
+      ]
+    })
+
+    const filename = sanitizeFilename(`daftar-nilai-${selectedClassName}-semester-${selectedSemesterName}`)
+    if (format === 'excel') {
+      exportToExcel(filename, 'Daftar Nilai', headers, rows, {
+        title: `Daftar Nilai Siswa — Kelas ${selectedClassName}`,
+        subtitle: `Tahun Ajaran ${activeAcademicYear?.name ?? '—'} | Semester ${selectedSemesterName}`,
+      })
+      toastSuccess('Daftar nilai (Excel) berhasil diunduh')
+    } else {
+      exportToCsv(filename, headers, rows, [
+        ['Kelas', selectedClassName],
+        ['Tahun Ajaran', activeAcademicYear?.name ?? '—'],
+        ['Semester', selectedSemesterName],
+      ])
+      toastSuccess('Daftar nilai (CSV) berhasil diunduh')
+    }
+  }
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -141,6 +199,38 @@ export default function GradesPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {classId && semesterId && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canExportGrades}
+                    aria-label="Ekspor daftar nilai"
+                  >
+                    <Download className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                    Ekspor Nilai
+                    <ChevronDown className="ml-1.5 h-4 w-4 opacity-80" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem
+                    onClick={() => handleExportGrades('excel')}
+                    className="cursor-pointer gap-2"
+                  >
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                    <span>Unduh Excel (.xls)</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => handleExportGrades('csv')}
+                    className="cursor-pointer gap-2"
+                  >
+                    <FileText className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                    <span>Unduh CSV (.csv)</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {classId && semesterId && (
               <Button
                 type="button"

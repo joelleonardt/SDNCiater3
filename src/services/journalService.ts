@@ -8,6 +8,7 @@
 
 import { supabase } from './supabase'
 import { escapeHtml, printHTML } from '@/lib/pdfGenerator'
+import { exportToCsv, exportToExcel, sanitizeFilename, type ExportCell } from '@/lib/dataExport'
 import { formatReportDate, formatNumber } from '@/lib/utils'
 import type {
   AppNotification,
@@ -991,6 +992,98 @@ export function printDailyJournalsPdf(
   `
 
   printHTML(html, 'Laporan Jurnal Pembelajaran')
+}
+
+function buildJournalExportPayload(
+  journals: DailyJournalWithDetails[],
+  options: { startDate?: string; endDate?: string; schoolName?: string } = {}
+) {
+  if (journals.length === 0) {
+    throw new Error('Tidak ada data jurnal pembelajaran pada rentang tanggal yang dipilih.')
+  }
+
+  const schoolName = options.schoolName ?? 'SDN Ciater 03'
+  const periodLabel =
+    options.startDate && options.endDate
+      ? `${formatReportDate(options.startDate)} s/d ${formatReportDate(options.endDate)}`
+      : options.startDate
+        ? `Mulai ${formatReportDate(options.startDate)}`
+        : 'Semua Periode'
+
+  const headers = [
+    'No',
+    'Tanggal',
+    'Guru',
+    'Kelas',
+    'Mata Pelajaran',
+    'Materi Pokok',
+    'CP',
+    'TP',
+    'Indikator (IKTP)',
+    'Metode',
+    'Media',
+    'Refleksi & Catatan',
+    'Status Tinjauan',
+    'Catatan Tinjauan',
+  ]
+
+  const rows: ExportCell[][] = journals.map((j, idx) => [
+    idx + 1,
+    j.journal_date,
+    j.teacher_name,
+    j.class_name,
+    j.subject,
+    j.topic,
+    j.cp,
+    j.tp,
+    j.iktp,
+    j.method,
+    j.media,
+    j.reflection || j.activities,
+    j.status.replace('_', ' '),
+    j.review_notes ?? '',
+  ])
+
+  const filename = sanitizeFilename(
+    `jurnal-pembelajaran-${options.startDate || 'semua'}_${options.endDate || 'terbaru'}`
+  )
+
+  return { headers, rows, schoolName, periodLabel, filename }
+}
+
+/**
+ * Unduh Jurnal Pembelajaran dalam format CSV (.csv).
+ */
+export function exportDailyJournalsCsv(
+  journals: DailyJournalWithDetails[],
+  options: { startDate?: string; endDate?: string; schoolName?: string } = {}
+): void {
+  const { headers, rows, schoolName, periodLabel, filename } = buildJournalExportPayload(
+    journals,
+    options
+  )
+  exportToCsv(filename, headers, rows, [
+    ['Sekolah', schoolName],
+    ['Laporan', 'Jurnal Pembelajaran Harian'],
+    ['Periode', periodLabel],
+  ])
+}
+
+/**
+ * Unduh Jurnal Pembelajaran dalam format Excel (.xls).
+ */
+export function exportDailyJournalsExcel(
+  journals: DailyJournalWithDetails[],
+  options: { startDate?: string; endDate?: string; schoolName?: string } = {}
+): void {
+  const { headers, rows, schoolName, periodLabel, filename } = buildJournalExportPayload(
+    journals,
+    options
+  )
+  exportToExcel(filename, 'Jurnal Pembelajaran', headers, rows, {
+    title: `${schoolName} — Laporan Jurnal Pembelajaran Harian`,
+    subtitle: `Periode: ${periodLabel} | Total Jurnal: ${journals.length}`,
+  })
 }
 
 // ─── Master Data TP (Kurikulum) — Capaian Pembelajaran & Tujuan Pembelajaran ─

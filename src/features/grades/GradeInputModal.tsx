@@ -79,6 +79,8 @@ export default function GradeInputModal({
 
   if (!open) return null
 
+  const totalWeight = components.reduce((acc, c) => acc + c.weight, 0)
+
   const numericDraft: Record<string, number> = {}
   let hasAnyValidScore = false
   for (const comp of components) {
@@ -183,32 +185,37 @@ export default function GradeInputModal({
 
             {/* Input per komponen nilai */}
             <div className="space-y-3">
-              {components.map((comp) => (
-                <div key={comp.id} className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 sm:items-center sm:gap-3">
-                  <Label htmlFor={`modal-comp-${comp.id}`} className="sm:col-span-2">
-                    <span>{comp.name}</span>
-                    <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
-                      Bobot {comp.weight}%
-                    </span>
-                  </Label>
-                  <Input
-                    id={`modal-comp-${comp.id}`}
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="0.01"
-                    placeholder="0–100"
-                    disabled={saving}
-                    value={draftInputs[comp.id] ?? ''}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      setDraftInputs((prev) => ({ ...prev, [comp.id]: val }))
-                      setFormError(null)
-                    }}
-                    aria-label={`Input nilai ${comp.name}`}
-                  />
-                </div>
-              ))}
+              {components.map((comp) => {
+                const pct = totalWeight > 0 ? (comp.weight / totalWeight) * 100 : 0
+                return (
+                  <div key={comp.id} className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 sm:items-center sm:gap-3">
+                    <Label htmlFor={`modal-comp-${comp.id}`} className="sm:col-span-2">
+                      <span>{comp.name}</span>
+                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+                        {totalWeight === 100
+                          ? `Bobot ${comp.weight}%`
+                          : `Bobot ${comp.weight} (${formatNumber(pct, 1)}%)`}
+                      </span>
+                    </Label>
+                    <Input
+                      id={`modal-comp-${comp.id}`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      placeholder="0–100"
+                      disabled={saving}
+                      value={draftInputs[comp.id] ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setDraftInputs((prev) => ({ ...prev, [comp.id]: val }))
+                        setFormError(null)
+                      }}
+                      aria-label={`Input nilai ${comp.name}`}
+                    />
+                  </div>
+                )
+              })}
             </div>
 
             {/* Pratinjau nilai akhir */}

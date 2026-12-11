@@ -4,18 +4,28 @@
  */
 import * as React from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Loader2, PencilLine } from 'lucide-react'
+import { Loader2, PencilLine, Download, FileSpreadsheet, FileText, Printer, ChevronDown } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useAppStore } from '@/stores/appStore'
 import { useToast } from '@/components/ui/Toast/useToast'
 import PageHeader from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { formatNumber } from '@/lib/utils'
 import { getClasses } from '@/services/classService'
 import { getSemestersByAcademicYear } from '@/services/settingsService'
 import {
+  exportAttendanceCsv,
+  exportAttendanceExcel,
+  exportReportCardCsv,
+  exportReportCardExcel,
   generateAttendancePdf,
   generateReportCardPdf,
   getStudentReportCardData,
@@ -77,7 +87,7 @@ export default function ReportsPage() {
   const [endDate, setEndDate] = React.useState(todayISO())
   const [attendanceLoading, setAttendanceLoading] = React.useState(false)
 
-  async function handleAttendancePrint() {
+  async function handleAttendanceExport(format: 'excel' | 'csv' | 'pdf') {
     if (!attendanceClassId || !startDate || !endDate) return
     if (startDate > endDate) {
       toastError('Rentang tanggal tidak valid', 'Tanggal mulai tidak boleh melebihi tanggal akhir.')
@@ -95,10 +105,18 @@ export default function ReportsPage() {
     }
     setAttendanceLoading(true)
     try {
-      await generateAttendancePdf(attendanceClassId, startDate, endDate)
-      toastSuccess('Dialog cetak dibuka', 'Gunakan dialog cetak browser untuk menyimpan PDF.')
+      if (format === 'excel') {
+        await exportAttendanceExcel(attendanceClassId, startDate, endDate)
+        toastSuccess('Laporan kehadiran (Excel) berhasil diunduh')
+      } else if (format === 'csv') {
+        await exportAttendanceCsv(attendanceClassId, startDate, endDate)
+        toastSuccess('Laporan kehadiran (CSV) berhasil diunduh')
+      } else {
+        await generateAttendancePdf(attendanceClassId, startDate, endDate)
+        toastSuccess('Dialog cetak dibuka', 'Gunakan dialog cetak browser untuk menyimpan PDF.')
+      }
     } catch (err) {
-      toastError('Gagal membuat laporan kehadiran', (err as Error).message)
+      toastError('Gagal mengekspor laporan kehadiran', (err as Error).message)
     } finally {
       setAttendanceLoading(false)
     }
@@ -203,14 +221,22 @@ export default function ReportsPage() {
     }
   }, [activeTab, selectedStudentId, selectedSemesterId])
 
-  async function handleRaporPrint() {
+  async function handleRaporExport(format: 'excel' | 'csv' | 'pdf') {
     if (!selectedStudentId || !selectedSemesterId) return
     setRaporLoading(true)
     try {
-      await generateReportCardPdf(selectedStudentId, selectedSemesterId)
-      toastSuccess('Dialog cetak dibuka', 'Gunakan dialog cetak browser untuk menyimpan PDF.')
+      if (format === 'excel') {
+        await exportReportCardExcel(selectedStudentId, selectedSemesterId)
+        toastSuccess('Rapor siswa (Excel) berhasil diunduh')
+      } else if (format === 'csv') {
+        await exportReportCardCsv(selectedStudentId, selectedSemesterId)
+        toastSuccess('Rapor siswa (CSV) berhasil diunduh')
+      } else {
+        await generateReportCardPdf(selectedStudentId, selectedSemesterId)
+        toastSuccess('Dialog cetak dibuka', 'Gunakan dialog cetak browser untuk menyimpan PDF.')
+      }
     } catch (err) {
-      toastError('Gagal membuat rapor siswa', (err as Error).message)
+      toastError('Gagal mengekspor rapor siswa', (err as Error).message)
     } finally {
       setRaporLoading(false)
     }
@@ -219,7 +245,7 @@ export default function ReportsPage() {
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="space-y-6 p-6">
-      <PageHeader title="Laporan" description="Cetak laporan kehadiran dan rapor siswa" />
+      <PageHeader title="Laporan" description="Ekspor laporan kehadiran dan rapor siswa (CSV, Excel, atau PDF)" />
 
       {/* Tab navigation */}
       <div className="flex gap-1 rounded-lg border border-border bg-muted p-1 w-fit">
@@ -294,14 +320,47 @@ export default function ReportsPage() {
             />
           </div>
 
-          <Button
-            onClick={handleAttendancePrint}
-            disabled={attendanceLoading || !attendanceClassId || !startDate || !endDate}
-            className="w-full"
-          >
-            {attendanceLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Cetak / Unduh PDF
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                disabled={attendanceLoading || !attendanceClassId || !startDate || !endDate}
+                className="w-full"
+                aria-label="Ekspor laporan kehadiran"
+              >
+                {attendanceLoading ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                )}
+                Ekspor Laporan
+                <ChevronDown className="ml-2 h-4 w-4 opacity-80" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem
+                onClick={() => void handleAttendanceExport('excel')}
+                className="cursor-pointer gap-2"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                <span>Unduh Excel (.xls)</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => void handleAttendanceExport('csv')}
+                className="cursor-pointer gap-2"
+              >
+                <FileText className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                <span>Unduh CSV (.csv)</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => void handleAttendanceExport('pdf')}
+                className="cursor-pointer gap-2"
+              >
+                <Printer className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <span>Cetak / Unduh PDF</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       )}
 
@@ -392,19 +451,52 @@ export default function ReportsPage() {
               </select>
             </div>
 
-            <Button
-              onClick={handleRaporPrint}
-              disabled={
-                raporLoading ||
-                !selectedStudentId ||
-                !selectedSemesterId ||
-                (previewData !== null && previewData.grades.length === 0)
-              }
-              className="w-full"
-            >
-              {raporLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Cetak / Unduh PDF
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  disabled={
+                    raporLoading ||
+                    !selectedStudentId ||
+                    !selectedSemesterId ||
+                    (previewData !== null && previewData.grades.length === 0)
+                  }
+                  className="w-full"
+                  aria-label="Ekspor rapor siswa"
+                >
+                  {raporLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                  )}
+                  Ekspor Rapor
+                  <ChevronDown className="ml-2 h-4 w-4 opacity-80" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem
+                  onClick={() => void handleRaporExport('excel')}
+                  className="cursor-pointer gap-2"
+                >
+                  <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <span>Unduh Excel (.xls)</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => void handleRaporExport('csv')}
+                  className="cursor-pointer gap-2"
+                >
+                  <FileText className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                  <span>Unduh CSV (.csv)</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => void handleRaporExport('pdf')}
+                  className="cursor-pointer gap-2"
+                >
+                  <Printer className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Cetak / Unduh PDF</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           {/* Pratinjau Nilai Rapor yang terhubung dengan Tab Nilai */}
@@ -488,7 +580,7 @@ export default function ReportsPage() {
                           <tr key={g.component_name} className="border-b last:border-0">
                             <td className="px-3 py-2">{g.component_name}</td>
                             <td className="px-3 py-2 text-center tabular-nums">
-                              {formatNumber(g.weight)}%
+                              {formatNumber(g.effectivePercent, 1)}%
                             </td>
                             <td className="px-3 py-2 text-right font-medium tabular-nums">
                               {formatNumber(g.score, 2)}

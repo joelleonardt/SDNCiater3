@@ -8,6 +8,7 @@ import { getStudentAttendanceSummary, type StudentAttendanceSummary } from './st
 import { getGradeScales } from './settingsService'
 import { supabase } from './supabase'
 import { escapeHtml, printHTML } from '@/lib/pdfGenerator'
+import { exportToCsv, exportToExcel, sanitizeFilename, type ExportCell } from '@/lib/dataExport'
 import { formatReportDate, formatNumber, scoreToLetter } from '@/lib/utils'
 import type { Student } from '@/types/database.types'
 
@@ -50,15 +51,11 @@ export async function getStudentsByClass(classId: string): Promise<Student[]> {
 
 // ─── Laporan Kehadiran ────────────────────────────────────────────────────────
 
-/**
- * Generate laporan kehadiran kelas dalam rentang tanggal sebagai PDF cetak.
- * Requirements: 11.1, 11.3, 11.4, 11.5, 11.6, 11.7
- */
-export async function generateAttendancePdf(
+async function getAttendanceReportData(
   classId: string,
   startDate: string,
   endDate: string
-): Promise<void> {
+) {
   const [recap, classRes] = await withTimeout(
     Promise.all([
       getAttendanceRecap(classId, startDate, endDate),
@@ -75,8 +72,81 @@ export async function generateAttendancePdf(
     throw new Error('Tidak ada data kehadiran untuk kelas dan rentang tanggal yang dipilih.')
   }
 
-  const className = escapeHtml(classRes.data?.name ?? '—')
-  const schoolName = escapeHtml(classRes.data?.schools?.name ?? 'Sekolah')
+  return {
+    recap,
+    className: (classRes.data?.name ?? '—') as string,
+    schoolName: (classRes.data?.schools?.name ?? 'Sekolah') as string,
+  }
+}
+
+function buildAttendanceExportRows(
+  recap: Awaited<ReturnType<typeof getAttendanceRecap>>
+): ExportCell[][] {
+  return recap.map((r, i) => [
+    i + 1,
+    r.full_name,
+    r.hadir,
+    r.sakit,
+    r.izin,
+    r.alfa ?? r.alpa ?? 0,
+    r.total,
+    Number(r.persentase_hadir.toFixed(1)),
+  ])
+}
+
+/**
+ * Unduh laporan kehadiran kelas dalam format CSV (.csv).
+ */
+export async function exportAttendanceCsv(
+  classId: string,
+  startDate: string,
+  endDate: string
+): Promise<void> {
+  const { recap, className, schoolName } = await getAttendanceReportData(classId, startDate, endDate)
+  const headers = ['No', 'Nama Siswa', 'Hadir', 'Sakit', 'Izin', 'Alfa', 'Total', '% Hadir']
+  const rows = buildAttendanceExportRows(recap)
+  const metadata: ExportCell[][] = [
+    ['Sekolah', schoolName],
+    ['Laporan', 'Laporan Kehadiran Siswa'],
+    ['Kelas', className],
+    ['Periode', `${formatReportDate(startDate)} s/d ${formatReportDate(endDate)}`],
+  ]
+  const filename = sanitizeFilename(`laporan-kehadiran-${className}-${startDate}_${endDate}`)
+  exportToCsv(filename, headers, rows, metadata)
+}
+
+/**
+ * Unduh laporan kehadiran kelas dalam format Excel (.xls).
+ */
+export async function exportAttendanceExcel(
+  classId: string,
+  startDate: string,
+  endDate: string
+): Promise<void> {
+  const { recap, className, schoolName } = await getAttendanceReportData(classId, startDate, endDate)
+  const headers = ['No', 'Nama Siswa', 'Hadir', 'Sakit', 'Izin', 'Alfa', 'Total', '% Hadir']
+  const rows = buildAttendanceExportRows(recap)
+  const filename = sanitizeFilename(`laporan-kehadiran-${className}-${startDate}_${endDate}`)
+  exportToExcel(filename, 'Laporan Kehadiran', headers, rows, {
+    title: `${schoolName} — Laporan Kehadiran Siswa`,
+    subtitle: `Kelas: ${className} | Periode: ${formatReportDate(startDate)} s/d ${formatReportDate(endDate)}`,
+  })
+}
+
+/**
+ * Generate laporan kehadiran kelas dalam rentang tanggal sebagai PDF cetak.
+ * Requirements: 11.1, 11.3, 11.4, 11.5, 11.6, 11.7
+ */
+export async function generateAttendancePdf(
+  classId: string,
+  startDate: string,
+  endDate: string
+): Promise<void> {
+  const { recap, className: rawClassName, schoolName: rawSchoolName } =
+    await getAttendanceReportData(classId, startDate, endDate)
+
+  const className = escapeHtml(rawClassName)
+  const schoolName = escapeHtml(rawSchoolName)
 
   const rows = recap
     .map(
@@ -123,6 +193,7 @@ export async function generateAttendancePdf(
 export interface ReportGradeItem {
   component_name: string
   weight: number
+  effectivePercent: number
   score: number
 }
 
@@ -179,7 +250,7 @@ export async function getStudentReportCardData(
   const student = studentRes.data as any
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const grades: ReportGradeItem[] = ((gradeRes.data ?? []) as any[])
+  const rawGrades = ((gradeRes.data ?? []) as any[])
     .filter((g) => g.grade_components && g.grade_components.semester_id === semesterId)
     .map((g) => ({
       component_name: g.grade_components.name as string,
@@ -188,11 +259,16 @@ export async function getStudentReportCardData(
     }))
     .sort((a, b) => a.component_name.localeCompare(b.component_name, 'id'))
 
+  const totalWeight = rawGrades.reduce((s, g) => s + g.weight, 0)
+  const grades: ReportGradeItem[] = rawGrades.map((g) => ({
+    ...g,
+    effectivePercent: totalWeight > 0 ? Math.round((g.weight / totalWeight) * 1000) / 10 : 0,
+  }))
+
   const gradeScales = student.school_id
     ? await withTimeout(getGradeScales(student.school_id))
     : []
 
-  const totalWeight = grades.reduce((s, g) => s + g.weight, 0)
   const nilaiAkhir =
     totalWeight > 0
       ? Math.round((grades.reduce((s, g) => s + g.score * g.weight, 0) / totalWeight) * 100) / 100
@@ -238,7 +314,7 @@ export async function generateReportCardPdf(
       <tr>
         <td style="text-align:center">${formatNumber(i + 1)}</td>
         <td>${escapeHtml(g.component_name)}</td>
-        <td style="text-align:center">${formatNumber(g.weight)}%</td>
+        <td style="text-align:center">${formatNumber(g.effectivePercent, 1)}%</td>
         <td style="text-align:center">${formatNumber(g.score, 2)}</td>
       </tr>`
     )
@@ -290,4 +366,67 @@ export async function generateReportCardPdf(
   `
 
   printHTML(html, 'Rapor Siswa')
+}
+
+function buildReportCardExportPayload(data: StudentReportCardData) {
+  const headers = ['No', 'Komponen Nilai', 'Bobot (%)', 'Nilai']
+  const rows: ExportCell[][] = [
+    ...data.grades.map((g, idx) => [
+      idx + 1,
+      g.component_name,
+      g.effectivePercent,
+      Number(g.score.toFixed(2)),
+    ]),
+    ['', 'Nilai Akhir / Predikat', '', `${formatNumber(data.nilaiAkhir, 2)} (${data.hurufAkhir})`],
+    ['', '', '', ''],
+    ['Ringkasan Kehadiran', 'Jumlah Hari', '', ''],
+    ['Hadir', data.attendanceSummary.hadir, '', ''],
+    ['Sakit', data.attendanceSummary.sakit, '', ''],
+    ['Izin', data.attendanceSummary.izin, '', ''],
+    ['Alfa', data.attendanceSummary.alfa, '', ''],
+  ]
+  const metadata: ExportCell[][] = [
+    ['Sekolah', data.schoolName],
+    ['Nama Siswa', data.studentName],
+    ['NIS', data.nis],
+    ['Kelas', data.className],
+    ['Tahun Ajaran', data.academicYearName],
+    ['Semester', data.semesterName],
+  ]
+  const filename = sanitizeFilename(`rapor-${data.studentName}-semester-${data.semesterName}`)
+  return { headers, rows, metadata, filename }
+}
+
+/**
+ * Unduh Rapor Siswa dalam format CSV (.csv).
+ */
+export async function exportReportCardCsv(
+  studentId: string,
+  semesterId: string
+): Promise<void> {
+  const data = await getStudentReportCardData(studentId, semesterId)
+  if (data.grades.length === 0) {
+    throw new Error('Belum ada data nilai untuk siswa pada semester yang dipilih.')
+  }
+  const { headers, rows, metadata, filename } = buildReportCardExportPayload(data)
+  exportToCsv(filename, headers, rows, metadata)
+}
+
+/**
+ * Unduh Rapor Siswa dalam format Excel (.xls).
+ */
+export async function exportReportCardExcel(
+  studentId: string,
+  semesterId: string
+): Promise<void> {
+  const data = await getStudentReportCardData(studentId, semesterId)
+  if (data.grades.length === 0) {
+    throw new Error('Belum ada data nilai untuk siswa pada semester yang dipilih.')
+  }
+  const { headers, rows, metadata, filename } = buildReportCardExportPayload(data)
+  exportToExcel(filename, 'Rapor Siswa', headers, rows, {
+    title: `${data.schoolName} — Rapor Siswa`,
+    subtitle: `${data.studentName} (NIS: ${data.nis}) | Kelas ${data.className} | ${data.academicYearName} Semester ${data.semesterName}`,
+    metadataRows: metadata,
+  })
 }
