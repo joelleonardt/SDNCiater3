@@ -126,7 +126,7 @@ export default function GradesPage() {
     canInputGrades &&
     Boolean(classId && semesterId) &&
     components.length > 0 &&
-    totalWeight === 100 &&
+    totalWeight > 0 &&
     gradeRows.length > 0
 
   // ── Render ────────────────────────────────────────────────────────────────

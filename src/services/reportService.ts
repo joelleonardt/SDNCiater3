@@ -123,6 +123,7 @@ export async function generateAttendancePdf(
 export interface ReportGradeItem {
   component_name: string
   weight: number
+  effectivePercent: number
   score: number
 }
 
@@ -179,7 +180,7 @@ export async function getStudentReportCardData(
   const student = studentRes.data as any
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const grades: ReportGradeItem[] = ((gradeRes.data ?? []) as any[])
+  const rawGrades = ((gradeRes.data ?? []) as any[])
     .filter((g) => g.grade_components && g.grade_components.semester_id === semesterId)
     .map((g) => ({
       component_name: g.grade_components.name as string,
@@ -188,11 +189,16 @@ export async function getStudentReportCardData(
     }))
     .sort((a, b) => a.component_name.localeCompare(b.component_name, 'id'))
 
+  const totalWeight = rawGrades.reduce((s, g) => s + g.weight, 0)
+  const grades: ReportGradeItem[] = rawGrades.map((g) => ({
+    ...g,
+    effectivePercent: totalWeight > 0 ? Math.round((g.weight / totalWeight) * 1000) / 10 : 0,
+  }))
+
   const gradeScales = student.school_id
     ? await withTimeout(getGradeScales(student.school_id))
     : []
 
-  const totalWeight = grades.reduce((s, g) => s + g.weight, 0)
   const nilaiAkhir =
     totalWeight > 0
       ? Math.round((grades.reduce((s, g) => s + g.score * g.weight, 0) / totalWeight) * 100) / 100
@@ -238,7 +244,7 @@ export async function generateReportCardPdf(
       <tr>
         <td style="text-align:center">${formatNumber(i + 1)}</td>
         <td>${escapeHtml(g.component_name)}</td>
-        <td style="text-align:center">${formatNumber(g.weight)}%</td>
+        <td style="text-align:center">${formatNumber(g.effectivePercent, 1)}%</td>
         <td style="text-align:center">${formatNumber(g.score, 2)}</td>
       </tr>`
     )

@@ -488,7 +488,7 @@ export default function ReportsPage() {
                           <tr key={g.component_name} className="border-b last:border-0">
                             <td className="px-3 py-2">{g.component_name}</td>
                             <td className="px-3 py-2 text-center tabular-nums">
-                              {formatNumber(g.weight)}%
+                              {formatNumber(g.effectivePercent, 1)}%
                             </td>
                             <td className="px-3 py-2 text-right font-medium tabular-nums">
                               {formatNumber(g.score, 2)}

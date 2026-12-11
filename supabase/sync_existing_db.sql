@@ -1406,14 +1406,26 @@ CREATE POLICY "curriculum_tps_delete_school"
   );
 
 -- ---------------------------------------------------------------------------
--- 9. Policy grade_components untuk Guru agar Guru dapat mengonfigurasi
---    komponen nilai kelasnya sendiri sebelum menginput nilai rapor
+-- 9. Policy grade_components & grades untuk Guru agar Guru dapat mengonfigurasi
+--    komponen nilai kelasnya di sekolah yang sama dan menginput nilai rapor
 -- ---------------------------------------------------------------------------
+DROP POLICY IF EXISTS "guru_grade_components_select" ON public.grade_components;
+CREATE POLICY "guru_grade_components_select" ON public.grade_components
+  FOR SELECT
+  USING (
+    class_id IN (
+      SELECT id FROM public.classes WHERE school_id = public.get_my_school_id()
+    )
+    AND public.get_my_role() = 'Guru'
+  );
+
 DROP POLICY IF EXISTS "guru_grade_components_insert" ON public.grade_components;
 CREATE POLICY "guru_grade_components_insert" ON public.grade_components
   FOR INSERT
   WITH CHECK (
-    public.is_guru_of_class(class_id)
+    class_id IN (
+      SELECT id FROM public.classes WHERE school_id = public.get_my_school_id()
+    )
     AND public.get_my_role() = 'Guru'
   );
 
@@ -1421,11 +1433,15 @@ DROP POLICY IF EXISTS "guru_grade_components_update" ON public.grade_components;
 CREATE POLICY "guru_grade_components_update" ON public.grade_components
   FOR UPDATE
   USING (
-    public.is_guru_of_class(class_id)
+    class_id IN (
+      SELECT id FROM public.classes WHERE school_id = public.get_my_school_id()
+    )
     AND public.get_my_role() = 'Guru'
   )
   WITH CHECK (
-    public.is_guru_of_class(class_id)
+    class_id IN (
+      SELECT id FROM public.classes WHERE school_id = public.get_my_school_id()
+    )
     AND public.get_my_role() = 'Guru'
   );
 
@@ -1433,6 +1449,30 @@ DROP POLICY IF EXISTS "guru_grade_components_delete" ON public.grade_components;
 CREATE POLICY "guru_grade_components_delete" ON public.grade_components
   FOR DELETE
   USING (
-    public.is_guru_of_class(class_id)
+    class_id IN (
+      SELECT id FROM public.classes WHERE school_id = public.get_my_school_id()
+    )
+    AND public.get_my_role() = 'Guru'
+  );
+
+DROP POLICY IF EXISTS "guru_grades_all" ON public.grades;
+CREATE POLICY "guru_grades_all" ON public.grades
+  FOR ALL
+  USING (
+    grade_component_id IN (
+      SELECT gc.id
+      FROM public.grade_components gc
+      JOIN public.classes c ON c.id = gc.class_id
+      WHERE c.school_id = public.get_my_school_id()
+    )
+    AND public.get_my_role() = 'Guru'
+  )
+  WITH CHECK (
+    grade_component_id IN (
+      SELECT gc.id
+      FROM public.grade_components gc
+      JOIN public.classes c ON c.id = gc.class_id
+      WHERE c.school_id = public.get_my_school_id()
+    )
     AND public.get_my_role() = 'Guru'
   );
